@@ -1,0 +1,6 @@
+{
+  "key.fpsboost.toggle": "Toggle FPS Boost",
+  "key.categories.fpsboost": "FPS Boost",
+  "message.fpsboost.on": "FPS Boost: ON",
+  "message.fpsboost.off": "FPS Boost: OFF (settings restored)"
+}
