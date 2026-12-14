@@ -8,10 +8,13 @@ import net.minecraft.client.option.CloudRenderMode;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.GraphicsMode;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.option.ParticlesMode;
+import net.minecraft.client.option.SimpleOption;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Press J (rebindable in Controls) to toggle low-cost video settings.
@@ -21,23 +24,7 @@ public class FpsBoostClient implements ClientModInitializer {
 
     private static KeyBinding toggleKey;
     private static boolean active = false;
-    private static Saved saved;
-
-    /** Snapshot of the settings we change, so we can restore them. */
-    private record Saved(
-            int viewDistance,
-            int simulationDistance,
-            ParticlesMode particles,
-            GraphicsMode graphics,
-            boolean entityShadows,
-            boolean ao,
-            int biomeBlend,
-            CloudRenderMode clouds,
-            double entityDistance,
-            int maxFps,
-            boolean vsync,
-            int mipmaps
-    ) {}
+    private static final List<Runnable> restore = new ArrayList<>();
 
     @Override
     public void onInitializeClient() {
@@ -55,53 +42,42 @@ public class FpsBoostClient implements ClientModInitializer {
         });
     }
 
+    /** Changes a setting and remembers the old value so it can be restored. */
+    private static <T> void set(SimpleOption<T> opt, T value) {
+        T old = opt.getValue();
+        opt.setValue(value);
+        restore.add(() -> opt.setValue(old));
+    }
+
+    /** Sets an enum setting to its last value (for particles, that is MINIMAL). */
+    private static <E extends Enum<E>> void setLast(SimpleOption<E> opt) {
+        E[] all = opt.getValue().getDeclaringClass().getEnumConstants();
+        set(opt, all[all.length - 1]);
+    }
+
     private static void toggle(MinecraftClient client) {
         GameOptions o = client.options;
 
         if (!active) {
-            saved = new Saved(
-                    o.getViewDistance().getValue(),
-                    o.getSimulationDistance().getValue(),
-                    o.getParticles().getValue(),
-                    o.getGraphicsMode().getValue(),
-                    o.getEntityShadows().getValue(),
-                    o.getAo().getValue(),
-                    o.getBiomeBlendRadius().getValue(),
-                    o.getCloudRenderMode().getValue(),
-                    o.getEntityDistanceScaling().getValue(),
-                    o.getMaxFps().getValue(),
-                    o.getEnableVsync().getValue(),
-                    o.getMipmapLevels().getValue()
-            );
-
-            o.getViewDistance().setValue(8);
-            o.getSimulationDistance().setValue(5);
-            o.getParticles().setValue(ParticlesMode.MINIMAL);
-            o.getGraphicsMode().setValue(GraphicsMode.FAST);
-            o.getEntityShadows().setValue(false);
-            o.getAo().setValue(false);
-            o.getBiomeBlendRadius().setValue(0);
-            o.getCloudRenderMode().setValue(CloudRenderMode.OFF);
-            o.getEntityDistanceScaling().setValue(0.5);
-            o.getMaxFps().setValue(260); // 260 = unlimited
-            o.getEnableVsync().setValue(false);
-            o.getMipmapLevels().setValue(0);
+            restore.clear();
+            set(o.getViewDistance(), 8);
+            set(o.getSimulationDistance(), 5);
+            setLast(o.getParticles());
+            set(o.getGraphicsMode(), GraphicsMode.FAST);
+            set(o.getEntityShadows(), false);
+            set(o.getAo(), false);
+            set(o.getBiomeBlendRadius(), 0);
+            set(o.getCloudRenderMode(), CloudRenderMode.OFF);
+            set(o.getEntityDistanceScaling(), 0.5);
+            set(o.getMaxFps(), 260); // 260 = unlimited
+            set(o.getEnableVsync(), false);
+            set(o.getMipmapLevels(), 0);
             active = true;
         } else {
-            if (saved != null) {
-                o.getViewDistance().setValue(saved.viewDistance());
-                o.getSimulationDistance().setValue(saved.simulationDistance());
-                o.getParticles().setValue(saved.particles());
-                o.getGraphicsMode().setValue(saved.graphics());
-                o.getEntityShadows().setValue(saved.entityShadows());
-                o.getAo().setValue(saved.ao());
-                o.getBiomeBlendRadius().setValue(saved.biomeBlend());
-                o.getCloudRenderMode().setValue(saved.clouds());
-                o.getEntityDistanceScaling().setValue(saved.entityDistance());
-                o.getMaxFps().setValue(saved.maxFps());
-                o.getEnableVsync().setValue(saved.vsync());
-                o.getMipmapLevels().setValue(saved.mipmaps());
+            for (Runnable r : restore) {
+                r.run();
             }
+            restore.clear();
             active = false;
         }
 
